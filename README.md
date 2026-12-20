@@ -1,0 +1,2 @@
+# PSRandomSecret
+PowerShell credential generator
