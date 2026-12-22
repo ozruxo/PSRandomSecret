@@ -23,11 +23,17 @@ Combine both sets to make a complex password.
 .PARAMETER Spaces
 (Set 2) Specify if spaces should be included in the output of the string.
 
+.PARAMETER SafeCharaters
+Use characters the are safer for different keyboard types and/or harder to make mistakes in identifying the character. Reference: https://www.grc.com/ppp.htm
+
 .PARAMETER JSONPath
 Specify the path to where the json files can be found. This is for both URI and folder. Default is a folder path
 
 .PARAMETER SourceJSON
 Folder or URI. Specify if you want the script to pull json data from a URI or local files. Default is local files (Folder).
+
+.EXAMPLE
+Get-RandomSecret -Easy
 
 .EXAMPLE
 Get-RandomSecret -RandomString
@@ -43,9 +49,6 @@ Get-RandomSecret -RandomObjects -ObjectCount 5 -Spaces No
 
 .EXAMPLE
 Get-RandomSecret -RandomObjects -Verbose
-
-.EXAMPLE
-Get-RandomSecret -Easy
 
 .NOTES
 Any improvements welcome.
@@ -68,9 +71,17 @@ function Get-RandomSecret {
         [Parameter(ParameterSetName='Words')]
         [ValidateSet("Yes","No")]
         [String]$Spaces="Yes",
+        [Switch]$SafeCharacters,
         [String]$JSONPath=(Split-Path $PSCommandPath) + "\json",
         [String]$SourceJSON="Folder"
     )
+
+    #region INITIAL SETUP
+
+        $i = 0
+        $Progress  = "' ","⠁ ","⠂ ","⠄ ","⡀ ","⢀ ","⠠ ","⠐ ","⠈ ","' "
+
+    #endregion
 
     #region FUNCTIONS
 
@@ -78,7 +89,7 @@ function Get-RandomSecret {
 
             do {
                 # Set the character map to generate a secret from
-                $Secret = -join ((48..122) | Get-Random -Count $SecretLength | ForEach-Object {[char]$PSItem})
+                $Secret = -join ((33..126) | Get-Random -Count $SecretLength | ForEach-Object {[char]$PSItem})
 
                 # Validate secret
                 Write-Verbose "Validating Secret"
@@ -186,8 +197,16 @@ function Get-RandomSecret {
                     $GetObjects = $GetJSON.($PropertiesNames | Get-Random)
 
                     # Put string together
-                    $Secret = "$Secret " + ($GetObjects | Get-Random)
-                    Write-Verbose "$LoopInt : $Secret"
+                    if($LoopInt -eq 0){
+                        
+                        $Secret = $GetObjects | Get-Random
+                        Write-Verbose "$LoopInt : $Secret"
+                    }
+                    else{
+                        
+                        $Secret = "$Secret " + ($GetObjects | Get-Random)
+                        Write-Verbose "$LoopInt : $Secret"
+                    }
 
                     if($Spaces -eq 'No'){
 
@@ -199,7 +218,86 @@ function Get-RandomSecret {
 
             }until($LoopInt -eq $ObjectCount)
 
-            return $Secret
+            return $Secret.Trim()
+        }
+
+        function Confirm-Safe {
+
+            param(
+            [String]$InputChar,
+            [Switch]$InputRC,
+            [Switch]$InputRO,
+            [Switch]$EasyInput
+            )
+
+            # https://www.grc.com/ppp.htm
+            #!#%+23456789:=?@ABCDEFGHJKLMNPRSTUVWXYZabcdefghijkmnopqrstuvwxyz
+            
+            do{
+                $SafeChar = $true
+                Write-Verbose "Splitting string for validation"
+                $MakeSafe = $InputChar.ToCharArray()
+                foreach($MS in $MakeSafe){
+
+                    if($MS -cmatch '^.*[\$\^\&\*\(\)\`_\-\[\]\{\}\;\''\"\\\|\,\.\<\>\/\~IOQl].*$' ){
+
+                        Write-Verbose "Character not valid : $MS"
+                        $SafeChar = $false
+                    }
+                }
+
+                if($SafeChar -eq $false){
+
+                    if($InputRC){
+                    
+                        Write-Verbose "Getting new random characters"
+                        $InputChar = Get-RandomCharacters
+                    }
+                    elseif($InputRO){
+
+                        Write-Verbose "Getting new random objects"
+                        $InputChar = Get-Objects
+                    }
+                    elseif($EasyInput){
+
+                        Write-Verbose "Easy is being difficult"
+                        $One = Get-RandomCharacters
+                        $Two = Get-Objects
+                        $TwoMidIndex = $Two.IndexOf(" ",1)
+                        $TwoLength = $Two.Length
+                        $EndOfSecondIndex = $TwoLength - ($TwoMidIndex + 1)
+                        $InputChar = $one[0] + $Two.Substring(1,($TwoMidIndex - 1)) + $One[1] + $Two.Substring(($TwoMidIndex + 1), $EndOfSecondIndex) + $One[2] + $One[3]
+                    }
+                    else{
+
+                        return
+                    }
+
+                    if($PSCmdlet.MyInvocation.BoundParameters["Verbose"].IsPresent){
+
+                        # Skip printing custom progress
+                    }
+                    else{
+
+                        Write-Host -NoNewline "`r$($Progress[$i])"
+                        if($i -eq 10){
+                            $i = 0
+                        }
+                        else{
+                            $i++
+                        }
+                    }
+                }
+                else{
+
+                    Write-Verbose "Password has safe characters"
+                    $SafeChar = $true
+                }
+            }until($SafeChar -eq $true)
+            
+            Write-Host "`0"
+
+            return $InputChar
         }
 
     #endregion
@@ -208,26 +306,60 @@ function Get-RandomSecret {
 
         if($RandomString){
 
-            Get-RandomCharacters
+            $ReturnedSecret = Get-RandomCharacters
+            if($SafeCharacters){
+                
+                Write-Output "`0"
+                Confirm-Safe -InputChar $ReturnedSecret -InputRC
+                Write-Output "`0"
+            }
+            else{
+            
+                Write-Output "`0"
+                $ReturnedSecret
+                Write-Output "`0"
+            }
         }
         if($RandomObjects){
 
-            Get-Objects
+            $ReturnedSecret = Get-Objects
+            if($SafeCharacters){
+
+                Write-Output "`0"
+                Confirm-Safe -InputChar $ReturnedSecret -InputRO
+                Write-Output "`0"
+            }
+            else{
+                
+                Write-Output "`0"
+                $ReturnedSecret
+                Write-Output "`0"
+            }
         }
         if ($Easy){
 
-            $SecretLength = 4
-            $ObjectCount = 2
-            $Spaces = 'Yes'
-            $One = Get-RandomCharacters
-            $Two = Get-Objects
-            $TwoMidIndex = $Two.IndexOf(" ",1)
-            $TwoLength = $Two.Length
+            $SecretLength     = 4
+            $ObjectCount      = 2
+            $Spaces           = 'Yes'
+            $One              = Get-RandomCharacters
+            $Two              = Get-Objects
+            $TwoMidIndex      = $Two.IndexOf(" ",1)
+            $TwoLength        = $Two.Length
             $EndOfSecondIndex = $TwoLength - ($TwoMidIndex + 1)
-            $Rewrite = $one[0] + $Two.Substring(1,($TwoMidIndex - 1)) + $One[1] + $Two.Substring(($TwoMidIndex + 1), $EndOfSecondIndex) + $One[2] + $One[3]
-            Write-Output "`0"
-            $Rewrite
-            Write-Output "`0"
+            $Rewrite          = $one[0] + $Two.Substring(1,($TwoMidIndex - 1)) + $One[1] + $Two.Substring(($TwoMidIndex + 1), $EndOfSecondIndex) + $One[2] + $One[3]
+
+            if($SafeCharacters){
+
+                Write-Output "`0"
+                Confirm-Safe -InputChar $Rewrite -EasyInput
+                Write-Output "`0"
+            }
+            else{
+                
+                Write-Output "`0"
+                $Rewrite
+                Write-Output "`0"
+            }
         }
 
     #endregion
