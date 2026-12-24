@@ -80,6 +80,7 @@ function Get-RandomSecret {
 
         $i = 0
         $Progress  = "' ","⠁ ","⠂ ","⠄ ","⡀ ","⢀ ","⠠ ","⠐ ","⠈ ","' "
+        $ProgCount = $Progress.count
 
     #endregion
 
@@ -280,7 +281,7 @@ function Get-RandomSecret {
                     else{
 
                         Write-Host -NoNewline "`r$($Progress[$i])"
-                        if($i -eq 10){
+                        if($i -lt ($ProgCount-1)){
                             $i = 0
                         }
                         else{
